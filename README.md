@@ -164,6 +164,135 @@ lib/
 5. **BLoC** → Emits new State
 6. **UI** → Reacts to State change and updates
 
+### State Management Approach
+
+**BLoC (Business Logic Component) Pattern**
+
+The app uses the BLoC pattern for state management, providing a clear separation between business logic and UI:
+
+- **Events**: User actions trigger events (e.g., `AddExpenseSubmitted`, `DashboardFilterChanged`)
+- **BLoC**: Processes events, performs business logic, and interacts with repositories
+- **States**: Immutable state objects that represent the current UI state
+- **Streams**: BLoCs emit states through streams, allowing reactive UI updates
+
+**Key Benefits:**
+- Testable business logic (BLoCs can be tested independently)
+- Predictable state changes
+- Easy to debug with BLoC DevTools
+- Reusable business logic across different UI implementations
+
+**Example Flow:**
+```dart
+// Event
+AddExpenseSubmitted(amount: 100, currency: 'USD', ...)
+
+// BLoC processes
+→ Validates input
+→ Converts currency via CurrencyRepository
+→ Saves expense via ExpenseRepository
+→ Emits success state
+
+// UI reacts
+→ Shows success message
+→ Navigates back
+→ Dashboard updates automatically via stream subscription
+```
+
+## API Integration
+
+### ExchangeRate API Implementation
+
+The app integrates with the ExchangeRate API (https://api.exchangerate-api.com/v4) for real-time currency conversion.
+
+**Implementation Details:**
+
+1. **Service Layer** (`lib/src/data/services/exchange_rate_service.dart`)
+   - Uses `http` package for API calls
+   - Base URL: `https://api.exchangerate-api.com/v4/latest/{baseCurrency}`
+   - Fetches exchange rates for a base currency and returns rates for all supported currencies
+   - Handles errors with custom `ExchangeRateException`
+
+2. **Repository Layer** (`lib/src/data/repositories/currency_repository.dart`)
+   - `HiveCurrencyRepository` wraps the service
+   - Implements caching strategy:
+     - Fetches rate from API when needed
+     - Stores rate in Hive database (`CurrencyRate` model)
+     - Uses cached rate if available (no expiration check - rates are cached indefinitely)
+   - Conversion method: `convert(amount, from, to)` returns converted amount
+
+3. **Usage Flow:**
+   ```
+   User enters expense in EUR
+   → AddExpenseBloc calls CurrencyRepository.convert()
+   → Repository checks Hive cache for EUR→USD rate
+   → If not cached, fetches from ExchangeRate API
+   → Stores rate in Hive for future use
+   → Returns converted USD amount
+   → Expense saved with both original amount and USD equivalent
+   ```
+
+4. **Error Handling:**
+   - Network errors: User-friendly message displayed
+   - Invalid currency: Error message with suggestion to try different currency
+   - API failures: Graceful degradation with error state
+
+5. **Offline Support:**
+   - Once a rate is fetched, it's cached in Hive
+   - App can convert currencies offline using cached rates
+   - No expiration on cached rates (assumes rates don't change frequently for user's use case)
+
+**API Details:**
+- **Endpoint**: `GET /v4/latest/{baseCurrency}`
+- **Response**: JSON with `base` currency and `rates` object
+- **No API Key Required**: Free tier doesn't require authentication
+- **Rate Limits**: Free tier has rate limits (not explicitly handled in current implementation)
+
+## Pagination Strategy
+
+### Local Pagination (Not API-Based)
+
+The app implements **client-side pagination** using local Hive storage, not server-side API pagination.
+
+**Implementation:**
+
+1. **Repository Level** (`lib/src/data/repositories/expense_repository.dart`)
+   ```dart
+   Future<List<Expense>> fetch({
+     int page = 0,
+     int pageSize = 10,
+     FilterRange? filter,
+   })
+   ```
+   - Loads all expenses from Hive into memory
+   - Applies date filter if provided
+   - Sorts by date (newest first)
+   - Calculates pagination: `skip(page * pageSize).take(pageSize)`
+
+2. **BLoC Level** (`lib/src/features/expenses/bloc/expense_list_bloc.dart`)
+   - Page size: 10 items per page
+   - Tracks current page number
+   - Detects end of list when returned items < page size
+   - Supports "load more" on scroll
+
+3. **Why Local Pagination?**
+   - All data stored locally in Hive
+   - No backend API to paginate from
+   - Fast access to local database
+   - Simple implementation for MVP
+
+4. **Trade-offs:**
+   - **Pros**: Fast, works offline, simple implementation
+   - **Cons**: Loads all filtered data into memory (could be issue with thousands of expenses)
+   - **Future Improvement**: Could implement offset-based pagination or virtual scrolling for better performance with large datasets
+
+5. **Performance Considerations:**
+   - Current implementation is efficient for typical use cases (< 1000 expenses)
+   - Filtering happens in-memory after loading from Hive
+   - For larger datasets, consider:
+     - Indexing by date in Hive
+     - Lazy loading with streams
+     - Virtual scrolling widgets
+
 ## Tech Stack
 
 ### Flutter SDK
@@ -434,6 +563,122 @@ class Category {
 5. **Shopping** - Shopping bag icon
 6. **Gas** - Gas station icon
 7. **Bills** - Receipt icon
+
+## Trade-offs and Assumptions
+
+### Design Decisions
+
+1. **Local-Only Storage**
+   - **Decision**: All data stored locally using Hive, no cloud sync
+   - **Trade-off**: Users can't access data across devices, but ensures privacy and works offline
+   - **Assumption**: Single-device usage is acceptable for MVP
+
+2. **Currency Rate Caching**
+   - **Decision**: Exchange rates cached indefinitely, no expiration
+   - **Trade-off**: Rates may become stale, but app works offline
+   - **Assumption**: Users don't need real-time rates for historical expenses
+
+3. **In-Memory Pagination**
+   - **Decision**: Load all filtered expenses into memory for pagination
+   - **Trade-off**: Simple implementation but could be slow with thousands of expenses
+   - **Assumption**: Typical users have < 1000 expenses
+
+4. **No Receipt Management UI**
+   - **Decision**: Receipts attached to expenses but no dedicated receipts gallery
+   - **Trade-off**: Simpler UI, but harder to browse receipts independently
+   - **Assumption**: Users primarily view receipts in context of expenses
+
+5. **ExchangeRate API (Free Tier)**
+   - **Decision**: Use free tier API without API key
+   - **Trade-off**: Subject to rate limits, but no setup required
+   - **Assumption**: Free tier limits sufficient for personal use
+
+6. **BLoC Pattern Over Simpler State Management**
+   - **Decision**: Use BLoC instead of Provider or setState
+   - **Trade-off**: More boilerplate, but better testability and scalability
+   - **Assumption**: App will grow in complexity, justifying the overhead
+
+7. **Feature-Based Architecture**
+   - **Decision**: Organize by features rather than layers
+   - **Trade-off**: Some code duplication, but better modularity
+   - **Assumption**: Features will be developed independently
+
+### Technical Assumptions
+
+- Users have internet connection for initial currency rate fetching
+- Device has sufficient storage for receipts and Hive database
+- Flutter SDK 3.8.1+ is available
+- Users understand basic expense tracking concepts
+- No need for multi-user or shared accounts
+
+## Known Bugs and Unimplemented Features
+
+### Unimplemented Features
+
+1. **Insights Tab**
+   - Currently shows placeholder page
+   - Planned: Charts, spending trends, category breakdowns, monthly/yearly comparisons
+   - Status: Not implemented
+
+2. **Receipts Tab**
+   - Currently shows placeholder page
+   - Planned: Gallery view of all receipts, receipt search, receipt organization
+   - Status: Not implemented
+
+3. **Expense Editing**
+   - Users can add expenses but cannot edit existing ones
+   - Status: Not implemented (only create and delete supported)
+
+4. **Expense Deletion**
+   - Delete functionality exists in repository but no UI exposed
+   - Status: Partially implemented (backend ready, UI missing)
+
+5. **Category Management**
+   - Can create categories but cannot edit or delete them
+   - Status: Partially implemented
+
+6. **Advanced Filtering**
+   - Only date range filtering available
+   - Missing: Filter by category, filter by amount range, filter by currency
+   - Status: Partially implemented
+
+7. **Search Functionality**
+   - No search for expenses by notes, category, or amount
+   - Status: Not implemented
+
+8. **Data Backup/Restore**
+   - No way to backup or restore data
+   - Status: Not implemented
+
+9. **Currency Rate Refresh**
+   - No manual refresh option for stale exchange rates
+   - Status: Not implemented
+
+10. **Receipt Viewing**
+    - Receipts can be attached but not viewed in detail
+    - Status: Partially implemented
+
+### Known Issues
+
+1. **Exchange Rate Staleness**
+   - Cached rates never expire, may show outdated conversion rates
+   - Workaround: App will fetch new rate if conversion fails
+
+2. **Large Dataset Performance**
+   - Loading all expenses into memory for pagination may be slow with 1000+ expenses
+   - Workaround: Use date filters to reduce dataset size
+
+3. **No Error Recovery for API Failures**
+   - If ExchangeRate API is down, currency conversion fails completely
+   - Workaround: User can try again later
+
+4. **Receipt Storage**
+   - Receipts stored in app documents directory, may consume significant storage
+   - No cleanup mechanism for orphaned receipts
+
+5. **Platform Limitations**
+   - Some features (camera, file picker) have limitations on web platform
+   - Status: Expected behavior, not a bug
 
 ## Contributing
 

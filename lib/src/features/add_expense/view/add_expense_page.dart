@@ -87,12 +87,12 @@ class _AddExpenseViewState extends State<AddExpenseView> {
               // This handles initialization and external state changes
               // but won't interfere with user typing since onChanged updates state
               if (_amountController.text != state.amountText) {
-                final cursorPosition = _amountController.selection.baseOffset;
+                final selectionPosition = _amountController.selection.baseOffset;
                 _amountController.text = state.amountText;
-                // Try to preserve cursor position, or move to end if text changed significantly
+                // Try to preserve selection position, or move to end if text changed significantly
                 final newLength = state.amountText.length;
-                final newPosition = cursorPosition <= newLength
-                    ? cursorPosition
+                final newPosition = selectionPosition <= newLength
+                    ? selectionPosition
                     : newLength;
                 _amountController.selection = TextSelection.collapsed(
                   offset: newPosition,
@@ -179,13 +179,13 @@ class _AddExpenseViewState extends State<AddExpenseView> {
                       },
                       onAddCategory: () => _showAddCategoryDialog(context),
                     ),
-                    // const SizedBox(height: AppStyles.spacingLG),
-                    // _KindSelector(
-                    //   selected: state.kind,
-                    //   onChanged: (kind) => context.read<AddExpenseBloc>().add(
-                    //     AddExpenseKindChanged(kind),
-                    //   ),
-                    // ),
+                    const SizedBox(height: AppStyles.spacingLG),
+                    _KindSelector(
+                      selected: state.kind,
+                      onChanged: (kind) => context.read<AddExpenseBloc>().add(
+                        AddExpenseKindChanged(kind),
+                      ),
+                    ),
                     const SizedBox(height: AppStyles.spacingLG),
                     SizedBox(
                       width: double.infinity,
@@ -752,14 +752,14 @@ class _AmountSection extends StatelessWidget {
                       cleaned = '0$cleaned';
                     }
 
-                    // Preserve cursor position as much as possible
+                    // Preserve selection position as much as possible
                     final oldLength = oldValue.text.length;
                     final newLength = cleaned.length;
                     final oldSelection = oldValue.selection.baseOffset;
 
                     int newOffset;
                     if (oldSelection == oldLength) {
-                      // Cursor was at the end, keep it at the end
+                      // Selection was at the end, keep it at the end
                       newOffset = newLength;
                     } else {
                       // Try to maintain relative position
