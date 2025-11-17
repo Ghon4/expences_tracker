@@ -1,5 +1,6 @@
 import 'package:expences_tracker/src/core/constants/category_icons.dart';
 import 'package:expences_tracker/src/features/dashboard/bloc/dashboard_bloc.dart';
+import 'package:expences_tracker/src/features/dashboard/bloc/dashboard_ui_bloc.dart';
 import 'package:expences_tracker/src/features/filters/view/filter_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -27,25 +28,24 @@ class DashboardPage extends StatelessWidget {
   }
 }
 
-class DashboardView extends StatefulWidget {
+class DashboardView extends StatelessWidget {
   const DashboardView({super.key});
 
   @override
-  State<DashboardView> createState() => _DashboardViewState();
-}
-
-class _DashboardViewState extends State<DashboardView> {
-  bool _isBalanceExpanded = true;
-
-  @override
   Widget build(BuildContext context) {
-    return BlocBuilder<DashboardBloc, DashboardState>(
-      builder: (context, state) {
-        if (state.status == DashboardStatus.loading) {
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(
+          create: (_) => DashboardUiBloc(),
+        ),
+      ],
+      child: BlocBuilder<DashboardBloc, DashboardState>(
+        builder: (context, dashboardState) {
+        if (dashboardState.status == DashboardStatus.loading) {
           return const Center(child: AppLoadingIndicator());
         }
 
-        if (state.status == DashboardStatus.failure) {
+        if (dashboardState.status == DashboardStatus.failure) {
           return AppEmptyState(
             message: 'Something went wrong loading your expenses.',
             icon: Icons.error_outline,
@@ -58,116 +58,118 @@ class _DashboardViewState extends State<DashboardView> {
           );
         }
 
-        final formatter = NumberFormat.simpleCurrency(name: 'USD');
-        final statusBarHeight = MediaQuery.of(context).padding.top;
-        return CustomScrollView(
-          slivers: [
-            SliverToBoxAdapter(
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    /// adjust height based on balance card state
-                    height: _isBalanceExpanded
-                        ? AppStyles.headerHeightExpanded
-                        : AppStyles.headerHeightCollapsed,
-                    decoration: const BoxDecoration(
-                      gradient: const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          AppColors.primaryGradientStart,
-                          AppColors.primaryGradientMiddle,
-                          AppColors.primaryGradientEnd,
-                        ],
+        return BlocBuilder<DashboardUiBloc, DashboardUiState>(
+          builder: (context, uiState) {
+            final formatter = NumberFormat.simpleCurrency(name: 'USD');
+            final statusBarHeight = MediaQuery.of(context).padding.top;
+            return CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        /// adjust height based on balance card state
+                        height: uiState.isBalanceExpanded
+                            ? AppStyles.headerHeightExpanded
+                            : AppStyles.headerHeightCollapsed,
+                        decoration: const BoxDecoration(
+                          gradient: const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              AppColors.primaryGradientStart,
+                              AppColors.primaryGradientMiddle,
+                              AppColors.primaryGradientEnd,
+                            ],
+                          ),
+                          borderRadius: BorderRadius.only(
+                            bottomLeft: Radius.circular(AppStyles.radiusXXXL),
+                            bottomRight: Radius.circular(AppStyles.radiusXXXL),
+                          ),
+                        ),
+                        padding: EdgeInsets.fromLTRB(
+                          AppStyles.spacingLG,
+                          statusBarHeight + AppStyles.spacingSM,
+                          AppStyles.spacingLG,
+                          uiState.isBalanceExpanded
+                              ? AppStyles.decorativeCircleMedium
+                              : AppStyles.decorativeCircleSmall,
+                        ),
+                        child: _GreetingHeader(
+                          filterLabel: dashboardState.filter.label,
+                          onFilterTap: () async {
+                            final filter = await showFilterSheet(
+                              context,
+                              dashboardState.filter,
+                            );
+                            if (filter != null && context.mounted) {
+                              context.read<DashboardBloc>().add(
+                                DashboardFilterChanged(filter),
+                              );
+                            }
+                          },
+                        ),
                       ),
-                      borderRadius: BorderRadius.only(
-                        bottomLeft: Radius.circular(AppStyles.radiusXXXL),
-                        bottomRight: Radius.circular(AppStyles.radiusXXXL),
+                      // Decorative shape at top right of blue header (below filter)
+                      Positioned(
+                        top: AppStyles.spacingLG - AppStyles.spacingSM,
+                        left: -AppStyles.spacingXL,
+                        child: Container(
+                          width: AppStyles.decorativeCircleLarge,
+                          height: AppStyles.decorativeCircleLarge,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withOpacity(0.1),
+                          ),
+                        ),
                       ),
-                    ),
+                      // Smaller decorative shape at top right of blue header
+                      Positioned(
+                        top: AppStyles.spacingXXL + AppStyles.spacingXS,
+                        left: -AppStyles.spacingLG,
+                        child: Container(
+                          width: AppStyles.decorativeCircleMedium,
+                          height: AppStyles.decorativeCircleMedium,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withOpacity(0.08),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: AppStyles.spacingLG,
+                        right: AppStyles.spacingLG,
+
+                        ///
+                        top: AppStyles.totalsCardTopOffset,
+                        child: _TotalsCard(
+                          balance: formatter.format(dashboardState.totalBalance),
+                          income: formatter.format(dashboardState.totalIncome),
+                          expenses: formatter.format(dashboardState.totalExpenses),
+                          isExpanded: uiState.isBalanceExpanded,
+                          onToggle: () {
+                            context.read<DashboardUiBloc>().add(
+                                  const DashboardUiBalanceCardToggled(),
+                                );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
                     padding: EdgeInsets.fromLTRB(
                       AppStyles.spacingLG,
-                      statusBarHeight + AppStyles.spacingSM,
+
+                      /// recent expenses section top padding
+                      uiState.isBalanceExpanded
+                          ? AppStyles.spacingXXXXL * 2
+                          : AppStyles.spacingXXXL - AppStyles.spacingSM,
                       AppStyles.spacingLG,
-                      _isBalanceExpanded
-                          ? AppStyles.decorativeCircleMedium
-                          : AppStyles.decorativeCircleSmall,
+                      AppStyles.spacingXXXL,
                     ),
-                    child: _GreetingHeader(
-                      filterLabel: state.filter.label,
-                      onFilterTap: () async {
-                        final filter = await showFilterSheet(
-                          context,
-                          state.filter,
-                        );
-                        if (filter != null && context.mounted) {
-                          context.read<DashboardBloc>().add(
-                            DashboardFilterChanged(filter),
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                  // Decorative shape at top right of blue header (below filter)
-                  Positioned(
-                    top: AppStyles.spacingLG - AppStyles.spacingSM,
-                    left: -AppStyles.spacingXL,
-                    child: Container(
-                      width: AppStyles.decorativeCircleLarge,
-                      height: AppStyles.decorativeCircleLarge,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white.withOpacity(0.1),
-                      ),
-                    ),
-                  ),
-                  // Smaller decorative shape at top right of blue header
-                  Positioned(
-                    top: AppStyles.spacingXXL + AppStyles.spacingXS,
-                    left: -AppStyles.spacingLG,
-                    child: Container(
-                      width: AppStyles.decorativeCircleMedium,
-                      height: AppStyles.decorativeCircleMedium,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white.withOpacity(0.08),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: AppStyles.spacingLG,
-                    right: AppStyles.spacingLG,
-
-                    ///
-                    top: AppStyles.totalsCardTopOffset,
-                    child: _TotalsCard(
-                      balance: formatter.format(state.totalBalance),
-                      income: formatter.format(state.totalIncome),
-                      expenses: formatter.format(state.totalExpenses),
-                      isExpanded: _isBalanceExpanded,
-                      onToggle: () {
-                        setState(() {
-                          _isBalanceExpanded = !_isBalanceExpanded;
-                        });
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  AppStyles.spacingLG,
-
-                  /// recent expenses section top padding
-                  _isBalanceExpanded
-                      ? AppStyles.spacingXXXXL * 2
-                      : AppStyles.spacingXXXL - AppStyles.spacingSM,
-                  AppStyles.spacingLG,
-                  AppStyles.spacingXXXL,
-                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -185,13 +187,13 @@ class _DashboardViewState extends State<DashboardView> {
                     const SizedBox(
                       height: AppStyles.spacingLG - AppStyles.spacingSM,
                     ),
-                    if (state.recentExpenses.isEmpty)
+                    if (dashboardState.recentExpenses.isEmpty)
                       const _EmptyExpenseList()
                     else
-                      ...state.recentExpenses.map(
+                      ...dashboardState.recentExpenses.map(
                         (expense) => _ExpenseTile(
                           expense: expense,
-                          category: state.categories.firstWhere(
+                          category: dashboardState.categories.firstWhere(
                             (category) => category.id == expense.categoryId,
                             orElse: () => Category(
                               id: expense.categoryId,
@@ -207,7 +209,10 @@ class _DashboardViewState extends State<DashboardView> {
             ),
           ],
         );
-      },
+          },
+        );
+        },
+      ),
     );
   }
 }

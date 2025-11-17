@@ -1,44 +1,57 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_styles.dart';
 import '../../add_expense/view/add_expense_page.dart';
 import '../../dashboard/view/dashboard_page.dart';
 import '../../profile/view/profile_page.dart';
+import '../bloc/shell_bloc.dart';
 
-class ShellPage extends StatefulWidget {
+class ShellPage extends StatelessWidget {
   const ShellPage({super.key});
 
   @override
-  State<ShellPage> createState() => _ShellPageState();
+  Widget build(BuildContext context) {
+    return BlocProvider(
+      create: (_) => ShellBloc(),
+      child: const ShellView(),
+    );
+  }
 }
 
-class _ShellPageState extends State<ShellPage> {
-  int _selectedIndex = 0;
+class ShellView extends StatelessWidget {
+  const ShellView({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: const [
-          DashboardPage(),
-          _PlaceholderPage(title: 'Insights'),
-          _PlaceholderPage(title: 'Receipts'),
-          ProfilePage(),
-        ],
-      ),
-      bottomNavigationBar: _CustomBottomNavigation(
-        selectedIndex: _selectedIndex,
-        onAddExpense: () {
-          Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const AddExpensePage()));
-        },
-        onItemSelected: (index) {
-          setState(() => _selectedIndex = index);
-        },
-      ),
+    return BlocBuilder<ShellBloc, ShellState>(
+      builder: (context, state) {
+        return Scaffold(
+          body: IndexedStack(
+            index: state.selectedIndex,
+            children: const [
+              DashboardPage(),
+              _PlaceholderPage(title: 'Insights'),
+              _PlaceholderPage(title: 'Receipts'),
+              ProfilePage(),
+            ],
+          ),
+          bottomNavigationBar: _CustomBottomNavigation(
+            selectedIndex: state.selectedIndex,
+            onAddExpense: () {
+              Navigator.of(
+                context,
+              ).push(MaterialPageRoute(builder: (_) => const AddExpensePage()));
+            },
+            onItemSelected: (index) {
+              context.read<ShellBloc>().add(
+                    ShellNavigationIndexChanged(index),
+                  );
+            },
+          ),
+        );
+      },
     );
   }
 }

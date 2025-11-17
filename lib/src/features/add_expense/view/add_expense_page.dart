@@ -17,6 +17,7 @@ import '../../../core/utils/date_formatter.dart';
 import '../../../data/models/models.dart';
 import '../../../data/repositories/repositories.dart';
 import '../bloc/add_expense_bloc.dart';
+import '../bloc/add_category_dialog_bloc.dart';
 
 enum ReceiptSource { camera, gallery, file }
 
@@ -363,59 +364,69 @@ class _AddExpenseViewState extends State<AddExpenseView> {
     final categoryRepository = context.read<CategoryRepository>();
     final bloc = context.read<AddExpenseBloc>();
     final nameController = TextEditingController();
-    var selectedIcon = categoryIconMap.keys.first;
+    final defaultIcon = categoryIconMap.keys.first;
 
     final newCategory = await showDialog<Category>(
       context: context,
       builder: (ctx) {
-        return StatefulBuilder(
-          builder: (ctx, setStateDialog) => AlertDialog(
-            title: const Text('New Category'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  decoration: const InputDecoration(labelText: 'Name'),
-                ),
-                const SizedBox(height: AppStyles.spacingMD),
-                Wrap(
-                  spacing: AppStyles.spacingSM,
-                  runSpacing: AppStyles.spacingSM,
-                  children: categoryIconMap.entries
-                      .map(
-                        (entry) => ChoiceChip(
-                          label: Icon(entry.value),
-                          selected: selectedIcon == entry.key,
-                          onSelected: (_) =>
-                              setStateDialog(() => selectedIcon = entry.key),
-                        ),
-                      )
-                      .toList(),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: const Text('Cancel'),
-              ),
-              ElevatedButton(
-                onPressed: () {
-                  final name = nameController.text.trim();
-                  if (name.isEmpty) return;
-                  Navigator.of(ctx).pop(
-                    Category(
-                      id: const Uuid().v4(),
-                      name: name,
-                      iconName: selectedIcon,
-                      isCustom: true,
+        return BlocProvider(
+          create: (_) => AddCategoryDialogBloc()
+            ..add(AddCategoryDialogIconChanged(defaultIcon)),
+          child: BlocBuilder<AddCategoryDialogBloc, AddCategoryDialogState>(
+            builder: (ctx, dialogState) {
+              final selectedIcon = dialogState.selectedIcon ?? defaultIcon;
+              return AlertDialog(
+                title: const Text('New Category'),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      decoration: const InputDecoration(labelText: 'Name'),
                     ),
-                  );
-                },
-                child: const Text('Add'),
-              ),
-            ],
+                    const SizedBox(height: AppStyles.spacingMD),
+                    Wrap(
+                      spacing: AppStyles.spacingSM,
+                      runSpacing: AppStyles.spacingSM,
+                      children: categoryIconMap.entries
+                          .map(
+                            (entry) => ChoiceChip(
+                              label: Icon(entry.value),
+                              selected: selectedIcon == entry.key,
+                              onSelected: (_) {
+                                ctx.read<AddCategoryDialogBloc>().add(
+                                      AddCategoryDialogIconChanged(entry.key),
+                                    );
+                              },
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('Cancel'),
+                  ),
+                  ElevatedButton(
+                    onPressed: () {
+                      final name = nameController.text.trim();
+                      if (name.isEmpty) return;
+                      Navigator.of(ctx).pop(
+                        Category(
+                          id: const Uuid().v4(),
+                          name: name,
+                          iconName: selectedIcon,
+                          isCustom: true,
+                        ),
+                      );
+                    },
+                    child: const Text('Add'),
+                  ),
+                ],
+              );
+            },
           ),
         );
       },
