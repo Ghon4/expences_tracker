@@ -1,12 +1,14 @@
+import 'dart:io';
+
 import 'package:expences_tracker/src/data/models/expense.dart';
 import 'package:expences_tracker/src/data/models/filter_range.dart';
 import 'package:expences_tracker/src/data/repositories/expense_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
-import 'package:hive_test/hive_test.dart';
 
 void main() {
   late HiveExpenseRepository repository;
+  late Directory tempDir;
 
   void registerAdapters() {
     final expenseAdapter = ExpenseAdapter();
@@ -20,7 +22,8 @@ void main() {
   }
 
   setUp(() async {
-    await setUpTestHive();
+    tempDir = await Directory.systemTemp.createTemp('expences_tracker_test');
+    Hive.init(tempDir.path);
     registerAdapters();
     repository = HiveExpenseRepository(
       openBox: () => Hive.openBox<Expense>('expenses_test'),
@@ -29,7 +32,8 @@ void main() {
   });
 
   tearDown(() async {
-    await tearDownTestHive();
+    await Hive.close();
+    await tempDir.delete(recursive: true);
   });
 
   test('saves and fetches expenses with pagination', () async {
