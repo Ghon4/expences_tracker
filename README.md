@@ -1,5 +1,6 @@
 # Expense Tracker Lite
 
+![tests](https://github.com/Ghon4/expences_tracker/actions/workflows/tests.yml/badge.svg)
 A modern, feature-rich Flutter application for tracking your expenses and income with multi-currency support, receipt attachments, and comprehensive data export capabilities.
 
 ## Screenshots
