@@ -1,15 +1,17 @@
+import 'dart:io';
+
 import 'package:expences_tracker/src/data/models/currency_rate.dart';
 import 'package:expences_tracker/src/data/repositories/currency_repository.dart';
 import 'package:expences_tracker/src/data/services/exchange_rate_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
-import 'package:hive_test/hive_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockExchangeRateService extends Mock implements ExchangeRateService {}
 
 void main() {
   late HiveCurrencyRepository repository;
+  late Directory tempDir;
   late _MockExchangeRateService service;
 
   void registerAdapters() {
@@ -20,7 +22,8 @@ void main() {
   }
 
   setUp(() async {
-    await setUpTestHive();
+    tempDir = await Directory.systemTemp.createTemp('expences_tracker_test');
+    Hive.init(tempDir.path);
     registerAdapters();
     service = _MockExchangeRateService();
     repository = HiveCurrencyRepository(
@@ -31,7 +34,8 @@ void main() {
   });
 
   tearDown(() async {
-    await tearDownTestHive();
+    await Hive.close();
+    await tempDir.delete(recursive: true);
   });
 
   test('converts using fetched rate', () async {
